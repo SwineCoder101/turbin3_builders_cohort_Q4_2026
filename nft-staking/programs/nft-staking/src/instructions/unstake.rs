@@ -1,4 +1,5 @@
 use crate::errors::StakingError;
+use crate::seeds::*;
 use crate::state::Config;
 use anchor_lang::prelude::*;
 use anchor_spl::{
@@ -23,20 +24,20 @@ pub struct Unstake<'info> {
 
     /// CHECK: PDA Update authority
     #[account(
-        seeds = [b"update_authority", collection.key().as_ref()],
+        seeds = [UPDATE_AUTHORITY_SEED, collection.key().as_ref()],
         bump
     )]
     pub update_authority: UncheckedAccount<'info>,
 
     #[account(
-        seeds = [b"config", collection.key().as_ref()],
+        seeds = [CONFIG_SEED, collection.key().as_ref()],
         bump = config.config_bump
     )]
     pub config: Account<'info, Config>,
 
     #[account(
         mut,
-        seeds = [b"rewards", config.key().as_ref()],
+        seeds = [REWARDS_SEED, config.key().as_ref()],
         bump = config.rewards_bump
     )]
     pub rewards_mint: InterfaceAccount<'info, Mint>,
@@ -71,7 +72,11 @@ impl<'info> Unstake<'info> {
     pub fn unstake(&mut self, bumps: &UnstakeBumps) -> Result<()> {
         // Same ownership / collection checks as stake.
         let base_asset = BaseAssetV1::try_from(&self.nft.to_account_info())?;
-        require_keys_eq!(base_asset.owner, self.user.key(), StakingError::InvalidOwner);
+        require_keys_eq!(
+            base_asset.owner,
+            self.user.key(),
+            StakingError::InvalidOwner
+        );
         require!(
             base_asset.update_authority == UpdateAuthority::Collection(self.collection.key()),
             StakingError::InvalidAuthority
@@ -85,7 +90,7 @@ impl<'info> Unstake<'info> {
 
         let collection_key = self.collection.key();
         let signer_seeds: &[&[u8]] = &[
-            b"update_authority",
+            UPDATE_AUTHORITY_SEED,
             collection_key.as_ref(),
             &[bumps.update_authority],
         ];
@@ -115,6 +120,10 @@ impl<'info> Unstake<'info> {
             .ok_or(StakingError::InvalidTimestamp)?
             .parse()
             .map_err(|_| StakingError::InvalidTimestamp)?;
+
+        // TODO(Task 1.1): rewards must start from max(staked_at, last_claimed_at)
+        // so days already paid by claim_rewards aren't paid again. (Freeze period
+        // is still measured from staked_at.) Keep/reset LAST_CLAIMED_AT_KEY too.
 
         // 2. Enforce the freeze period and compute whole days staked.
         let elapsed = now
@@ -155,6 +164,8 @@ impl<'info> Unstake<'info> {
             .plugin(Plugin::FreezeDelegate(FreezeDelegate { frozen: false }))
             .invoke_signed(&[signer_seeds])?;
 
+        // TODO(Task 1.3): collection_stats::adjust_total_staked(.., -1)
+
         // 4. Mint rewards: points_per_stake per full day staked.
         let amount = (staked_days as u64)
             .checked_mul(self.config.points_per_stake as u64)
@@ -162,7 +173,7 @@ impl<'info> Unstake<'info> {
 
         if amount > 0 {
             let config_seeds: &[&[u8]] = &[
-                b"config",
+                CONFIG_SEED,
                 collection_key.as_ref(),
                 &[self.config.config_bump],
             ];

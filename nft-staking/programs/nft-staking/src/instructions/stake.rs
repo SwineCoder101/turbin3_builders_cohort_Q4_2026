@@ -1,4 +1,5 @@
 use crate::errors::StakingError;
+use crate::seeds::*;
 use crate::state::Config;
 use anchor_lang::prelude::*;
 use mpl_core::{
@@ -18,13 +19,13 @@ pub struct Stake<'info> {
 
     /// CHECK: PDA Update authority
     #[account(
-        seeds = [b"update_authority", collection.key().as_ref()],
+        seeds = [UPDATE_AUTHORITY_SEED, collection.key().as_ref()],
         bump
     )]
     pub update_authority: UncheckedAccount<'info>,
 
     #[account(
-        seeds = [b"config", collection.key().as_ref()],
+        seeds = [CONFIG_SEED, collection.key().as_ref()],
         bump = config.config_bump
     )]
     pub config: Account<'info, Config>,
@@ -49,7 +50,11 @@ impl<'info> Stake<'info> {
         // Verify NFT owner, that the NFT belongs to this collection,
         // and that the collection is controlled by our PDA.
         let base_asset = BaseAssetV1::try_from(&self.nft.to_account_info())?;
-        require_keys_eq!(base_asset.owner, self.user.key(), StakingError::InvalidOwner);
+        require_keys_eq!(
+            base_asset.owner,
+            self.user.key(),
+            StakingError::InvalidOwner
+        );
         require!(
             base_asset.update_authority == UpdateAuthority::Collection(self.collection.key()),
             StakingError::InvalidAuthority
@@ -63,7 +68,7 @@ impl<'info> Stake<'info> {
 
         let collection_key = self.collection.key();
         let signer_seeds: &[&[u8]] = &[
-            b"update_authority",
+            UPDATE_AUTHORITY_SEED,
             collection_key.as_ref(),
             &[bumps.update_authority],
         ];
@@ -85,17 +90,15 @@ impl<'info> Stake<'info> {
                     .authority(Some(&self.update_authority.to_account_info()))
                     .system_program(&self.system_program.to_account_info())
                     .plugin(Plugin::Attributes(Attributes {
-                        attribute_list: vec![
-                            attr("staked", "true"),
-                            attr("staked_at", &now),
-                        ],
+                        attribute_list: vec![attr("staked", "true"), attr("staked_at", &now)],
                     }))
                     .init_authority(PluginAuthority::UpdateAuthority)
                     .invoke_signed(&[signer_seeds])?;
             }
             Ok((_, fetched, _)) => {
                 // Re-stake: keep any unrelated attributes, overwrite ours.
-                let mut attribute_list: Vec<Attribute> = Vec::with_capacity(fetched.attribute_list.len() + 2);
+                let mut attribute_list: Vec<Attribute> =
+                    Vec::with_capacity(fetched.attribute_list.len() + 2);
                 for attribute in fetched.attribute_list {
                     match attribute.key.as_str() {
                         "staked" => {
@@ -118,6 +121,9 @@ impl<'info> Stake<'info> {
                     .invoke_signed(&[signer_seeds])?;
             }
         }
+
+        // TODO(Task 1.1): also reset `last_claimed_at` (LAST_CLAIMED_AT_KEY) to `now`
+        // so claim_rewards / unstake only pay for this staking session.
 
         // 2. Freeze the NFT in the user's wallet.
         match fetch_plugin::<BaseAssetV1, FreezeDelegate>(
@@ -149,6 +155,12 @@ impl<'info> Stake<'info> {
                     .invoke_signed(&[signer_seeds])?;
             }
         }
+
+        // TODO(Task 1.2): add the BurnDelegate plugin (owner-managed, like FreezeDelegate)
+        // with `init_authority(PluginAuthority::UpdateAuthority)` if it doesn't exist yet,
+        // so `burn_staked_nft` can burn the asset with the PDA.
+
+        // TODO(Task 1.3): collection_stats::adjust_total_staked(.., +1)
 
         Ok(())
     }

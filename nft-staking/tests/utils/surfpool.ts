@@ -37,6 +37,31 @@ export async function timeTravelDays(
   await sleep(1000);
 }
 
+/** Current on-chain UTC hour (0-23). */
+export async function onChainUtcHour(connection: Connection): Promise<number> {
+  return new Date((await onChainNow(connection)) * 1000).getUTCHours();
+}
+
+/**
+ * Surfpool-only: move the validator clock forward to the next time it is
+ * `hour`:`minute` UTC (always forward; Surfpool can't go back in time).
+ */
+export async function timeTravelToUtcHour(
+  connection: Connection,
+  hour: number,
+  minute = 30
+): Promise<void> {
+  const now = await onChainNow(connection);
+  const d = new Date(now * 1000);
+  d.setUTCHours(hour, minute, 0, 0);
+  let target = Math.floor(d.getTime() / 1000);
+  if (target <= now) target += SECONDS_PER_DAY;
+  await surfnetRpc(connection, "surfnet_timeTravel", [
+    { absoluteTimestamp: target * 1000 },
+  ]);
+  await sleep(1000);
+}
+
 async function surfnetRpc(
   connection: Connection,
   method: string,

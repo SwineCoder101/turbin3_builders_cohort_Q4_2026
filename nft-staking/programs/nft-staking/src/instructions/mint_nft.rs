@@ -1,3 +1,4 @@
+use crate::seeds::*;
 use anchor_lang::prelude::*;
 use mpl_core::{instructions::CreateV2CpiBuilder, ID as MPL_CORE_ID};
 
@@ -15,7 +16,7 @@ pub struct MintNft<'info> {
 
     /// CHECK: PDA Update authority
     #[account(
-        seeds = [b"update_authority", collection.key().as_ref()],
+        seeds = [UPDATE_AUTHORITY_SEED, collection.key().as_ref()],
         bump
     )]
     pub update_authority: UncheckedAccount<'info>,
@@ -31,7 +32,7 @@ impl<'info> MintNft<'info> {
     pub fn mint_nft(&mut self, name: String, uri: String, bumps: &MintNftBumps) -> Result<()> {
         let collection_key = self.collection.key();
         let signer_seeds: &[&[u8]] = &[
-            b"update_authority",
+            UPDATE_AUTHORITY_SEED,
             collection_key.as_ref(),
             &[bumps.update_authority],
         ];

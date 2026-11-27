@@ -1,8 +1,10 @@
 use anchor_lang::prelude::*;
 use instructions::*;
 
+pub mod constants;
 mod errors;
 mod instructions;
+pub mod seeds;
 mod state;
 
 declare_id!("78hdgF289tsahHfNS9LRqNFJiwDADVDADQ5K23eisSTP");
@@ -38,5 +40,33 @@ pub mod nft_staking {
 
     pub fn unstake(ctx: Context<Unstake>) -> Result<()> {
         ctx.accounts.unstake(&ctx.bumps)
+    }
+
+    // ---------- Task 1: Core plugins ----------
+
+    pub fn claim_rewards(ctx: Context<ClaimRewards>) -> Result<()> {
+        ctx.accounts.claim_rewards(&ctx.bumps)
+    }
+
+    pub fn burn_staked_nft(ctx: Context<BurnStakedNft>) -> Result<()> {
+        ctx.accounts.burn_staked_nft(&ctx.bumps)
+    }
+
+    // ---------- Task 2: Oracle plugin ----------
+
+    pub fn init_oracle(ctx: Context<InitOracle>) -> Result<()> {
+        ctx.accounts.init_oracle(&ctx.bumps)
+    }
+
+    pub fn add_oracle_plugin(ctx: Context<AddOraclePlugin>) -> Result<()> {
+        ctx.accounts.add_oracle_plugin(&ctx.bumps)
+    }
+
+    pub fn update_oracle(ctx: Context<UpdateOracle>) -> Result<()> {
+        ctx.accounts.update_oracle()
+    }
+
+    pub fn transfer_nft(ctx: Context<TransferNft>) -> Result<()> {
+        ctx.accounts.transfer_nft()
     }
 }

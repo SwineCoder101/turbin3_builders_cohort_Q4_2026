@@ -15,3 +15,19 @@ export async function expectAnchorError(
   }
   expect.fail(`expected transaction to fail with ${code}`);
 }
+
+/**
+ * Assert that `promise` rejects for any reason. Use for failures raised by
+ * another program (e.g. Metaplex Core rejecting a transfer), where there is no
+ * Anchor error code from our program to match on.
+ */
+export async function expectTxFailure(
+  promise: Promise<unknown>
+): Promise<void> {
+  try {
+    await promise;
+  } catch {
+    return;
+  }
+  expect.fail("expected transaction to fail");
+}

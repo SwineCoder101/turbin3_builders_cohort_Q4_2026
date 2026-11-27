@@ -16,4 +16,10 @@ pub enum StakingError {
     FreezePeriodNotElapsed,
     #[msg("Overflow")]
     Overflow,
+    // ---------- Task 1 ----------
+    #[msg("No rewards to claim yet")]
+    NothingToClaim,
+    // ---------- Task 2 ----------
+    #[msg("Oracle state already matches the current time window")]
+    OracleAlreadyUpToDate,
 }
