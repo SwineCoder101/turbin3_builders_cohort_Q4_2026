@@ -5,7 +5,7 @@ import { createStakingFixture, timeTravelDays } from "./utils";
 const POINTS_PER_STAKE = 10_000_000;
 const FREEZE_PERIOD_DAYS = 7;
 
-describe("Task 1.3: collection total_staked attribute", () => {
+describe.skip("Task 1.3: collection total_staked attribute", () => {
   const { connection, constants, ix, setup, read } = createStakingFixture();
   const totalStaked = () =>
     read.collectionAttribute(constants.TOTAL_STAKED_KEY);

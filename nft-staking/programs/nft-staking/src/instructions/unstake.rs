@@ -1,3 +1,4 @@
+use crate::constants::{LAST_CLAIMED_AT_KEY, SECONDS_PER_DAY};
 use crate::errors::StakingError;
 use crate::seeds::*;
 use crate::state::Config;
@@ -13,9 +14,6 @@ use mpl_core::{
     types::{Attribute, Attributes, FreezeDelegate, Plugin, PluginType, UpdateAuthority},
     ID as MPL_CORE_ID,
 };
-
-// Constant for time calculations
-const SECONDS_PER_DAY: i64 = 86400;
 
 #[derive(Accounts)]
 pub struct Unstake<'info> {
@@ -106,11 +104,13 @@ impl<'info> Unstake<'info> {
 
         let mut staked: Option<String> = None;
         let mut staked_at: Option<String> = None;
+        let mut last_claimed_at: Option<String> = None;
         let mut attribute_list: Vec<Attribute> = Vec::with_capacity(fetched.attribute_list.len());
         for attribute in fetched.attribute_list {
             match attribute.key.as_str() {
                 "staked" => staked = Some(attribute.value),
                 "staked_at" => staked_at = Some(attribute.value),
+                LAST_CLAIMED_AT_KEY => last_claimed_at = Some(attribute.value),
                 _ => attribute_list.push(attribute),
             }
         }
@@ -121,20 +121,32 @@ impl<'info> Unstake<'info> {
             .parse()
             .map_err(|_| StakingError::InvalidTimestamp)?;
 
-        // TODO(Task 1.1): rewards must start from max(staked_at, last_claimed_at)
-        // so days already paid by claim_rewards aren't paid again. (Freeze period
-        // is still measured from staked_at.) Keep/reset LAST_CLAIMED_AT_KEY too.
+        // Rewards accrue from the later of staked_at and the last claim.
+        // Older stakes may not have last_claimed_at yet: fall back to staked_at.
+        let accrue_from = match last_claimed_at {
+            Some(v) => staked_at.max(
+                v.parse::<i64>()
+                    .map_err(|_| StakingError::InvalidTimestamp)?,
+            ),
+            None => staked_at,
+        };
 
-        // 2. Enforce the freeze period and compute whole days staked.
+        // 2. Enforce the freeze period (measured from staked_at).
         let elapsed = now
             .checked_sub(staked_at)
             .ok_or(StakingError::InvalidTimestamp)?;
         require!(elapsed >= 0, StakingError::InvalidTimestamp);
-        let staked_days = elapsed / SECONDS_PER_DAY;
         require!(
-            staked_days >= self.config.freeze_period as i64,
+            elapsed / SECONDS_PER_DAY >= self.config.freeze_period as i64,
             StakingError::FreezePeriodNotElapsed
         );
+
+        // Whole days not yet paid out.
+        let unpaid = now
+            .checked_sub(accrue_from)
+            .ok_or(StakingError::InvalidTimestamp)?;
+        require!(unpaid >= 0, StakingError::InvalidTimestamp);
+        let staked_days = unpaid / SECONDS_PER_DAY;
 
         attribute_list.push(Attribute {
             key: "staked".to_string(),
@@ -143,6 +155,10 @@ impl<'info> Unstake<'info> {
         attribute_list.push(Attribute {
             key: "staked_at".to_string(),
             value: "0".to_string(),
+        });
+        attribute_list.push(Attribute {
+            key: LAST_CLAIMED_AT_KEY.to_string(),
+            value: now.to_string(),
         });
 
         UpdatePluginV1CpiBuilder::new(&self.mpl_core_program.to_account_info())

@@ -1,3 +1,4 @@
+use crate::constants::LAST_CLAIMED_AT_KEY;
 use crate::errors::StakingError;
 use crate::seeds::*;
 use crate::state::Config;
@@ -90,7 +91,11 @@ impl<'info> Stake<'info> {
                     .authority(Some(&self.update_authority.to_account_info()))
                     .system_program(&self.system_program.to_account_info())
                     .plugin(Plugin::Attributes(Attributes {
-                        attribute_list: vec![attr("staked", "true"), attr("staked_at", &now)],
+                        attribute_list: vec![
+                            attr("staked", "true"),
+                            attr("staked_at", &now),
+                            attr(LAST_CLAIMED_AT_KEY, &now),
+                        ],
                     }))
                     .init_authority(PluginAuthority::UpdateAuthority)
                     .invoke_signed(&[signer_seeds])?;
@@ -104,12 +109,14 @@ impl<'info> Stake<'info> {
                         "staked" => {
                             require!(attribute.value != "true", StakingError::AlreadyStaked)
                         }
-                        "staked_at" => {}
+                        "staked_at" | LAST_CLAIMED_AT_KEY => {}
                         _ => attribute_list.push(attribute),
                     }
                 }
                 attribute_list.push(attr("staked", "true"));
                 attribute_list.push(attr("staked_at", &now));
+                // Reset so claim_rewards / unstake only pay for this staking session.
+                attribute_list.push(attr(LAST_CLAIMED_AT_KEY, &now));
 
                 UpdatePluginV1CpiBuilder::new(&self.mpl_core_program.to_account_info())
                     .asset(&self.nft.to_account_info())
@@ -121,9 +128,6 @@ impl<'info> Stake<'info> {
                     .invoke_signed(&[signer_seeds])?;
             }
         }
-
-        // TODO(Task 1.1): also reset `last_claimed_at` (LAST_CLAIMED_AT_KEY) to `now`
-        // so claim_rewards / unstake only pay for this staking session.
 
         // 2. Freeze the NFT in the user's wallet.
         match fetch_plugin::<BaseAssetV1, FreezeDelegate>(

@@ -2,7 +2,9 @@
   "license": "ISC",
   "scripts": {
     "lint:fix": "prettier */*.js \"*/**/*{.js,.ts}\" -w",
-    "lint": "prettier */*.js \"*/**/*{.js,.ts}\" --check"
+    "lint": "prettier */*.js \"*/**/*{.js,.ts}\" --check",
+    "test:surfpool": "anchor build && anchor deploy && anchor test --skip-local-validator --skip-build --skip-deploy",
+    "test:surfpool:only": "anchor test --skip-local-validator --skip-build --skip-deploy"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.32.1",
