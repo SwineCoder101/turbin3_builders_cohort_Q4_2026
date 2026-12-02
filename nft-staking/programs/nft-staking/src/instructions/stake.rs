@@ -8,7 +8,8 @@ use mpl_core::{
     fetch_plugin,
     instructions::{AddPluginV1CpiBuilder, UpdatePluginV1CpiBuilder},
     types::{
-        Attribute, Attributes, FreezeDelegate, Plugin, PluginAuthority, PluginType, UpdateAuthority,
+        Attribute, Attributes, BurnDelegate, FreezeDelegate, Plugin, PluginAuthority, PluginType,
+        UpdateAuthority,
     },
     ID as MPL_CORE_ID,
 };
@@ -160,9 +161,25 @@ impl<'info> Stake<'info> {
             }
         }
 
-        // TODO(Task 1.2): add the BurnDelegate plugin (owner-managed, like FreezeDelegate)
-        // with `init_authority(PluginAuthority::UpdateAuthority)` if it doesn't exist yet,
-        // so `burn_staked_nft` can burn the asset with the PDA.
+        // 3. Delegate burning to the update authority PDA so `burn_staked_nft` can burn
+        //    the asset. Owner-managed like FreezeDelegate, so the owner adds it. It stays
+        //    on after unstake; the program only burns NFTs that are currently staked.
+        if fetch_plugin::<BaseAssetV1, BurnDelegate>(
+            &self.nft.to_account_info(),
+            PluginType::BurnDelegate,
+        )
+        .is_err()
+        {
+            AddPluginV1CpiBuilder::new(&self.mpl_core_program.to_account_info())
+                .asset(&self.nft.to_account_info())
+                .collection(Some(&self.collection.to_account_info()))
+                .payer(&self.user.to_account_info())
+                .authority(Some(&self.user.to_account_info()))
+                .system_program(&self.system_program.to_account_info())
+                .plugin(Plugin::BurnDelegate(BurnDelegate {}))
+                .init_authority(PluginAuthority::UpdateAuthority)
+                .invoke()?;
+        }
 
         // TODO(Task 1.3): collection_stats::adjust_total_staked(.., +1)
 

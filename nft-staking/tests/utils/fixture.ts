@@ -189,11 +189,20 @@ export function createStakingFixture() {
         .rpc();
     },
 
-    burnStakedNft: async (asset: Keypair = nft) => {
+    /** `signer` defaults to the provider wallet; pass another keypair to act as someone else. */
+    burnStakedNft: async (asset: Keypair = nft, signer?: Keypair) => {
       await freshBlockhash();
+      const accounts = signer
+        ? {
+            ...rewardAccounts(asset),
+            user: signer.publicKey,
+            userRewardsAta: rewardsAta(signer.publicKey),
+          }
+        : rewardAccounts(asset);
       return program.methods
         .burnStakedNft()
-        .accountsPartial(rewardAccounts(asset))
+        .accountsPartial(accounts)
+        .signers(signer ? [signer] : [])
         .rpc();
     },
 
