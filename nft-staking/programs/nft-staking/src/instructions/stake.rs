@@ -1,5 +1,6 @@
 use crate::constants::LAST_CLAIMED_AT_KEY;
 use crate::errors::StakingError;
+use crate::instructions::collection_stats;
 use crate::seeds::*;
 use crate::state::Config;
 use anchor_lang::prelude::*;
@@ -181,7 +182,15 @@ impl<'info> Stake<'info> {
                 .invoke()?;
         }
 
-        // TODO(Task 1.3): collection_stats::adjust_total_staked(.., +1)
+        collection_stats::adjust_total_staked(
+            &self.mpl_core_program.to_account_info(),
+            &self.collection.to_account_info(),
+            &self.update_authority.to_account_info(),
+            &self.user.to_account_info(),
+            &self.system_program.to_account_info(),
+            signer_seeds,
+            1,
+        )?;
 
         Ok(())
     }

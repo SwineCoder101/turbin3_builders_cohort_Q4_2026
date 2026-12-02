@@ -1,9 +1,11 @@
+use crate::constants::CRANK_REWARD;
+use crate::errors::StakingError;
 use crate::seeds::*;
-use crate::state::{Config, Oracle};
+use crate::state::{Config, Oracle, OracleValidation};
 use anchor_lang::prelude::*;
 use anchor_spl::{
     associated_token::AssociatedToken,
-    token_interface::{Mint, TokenAccount, TokenInterface},
+    token_interface::{mint_to_checked, Mint, MintToChecked, TokenAccount, TokenInterface},
 };
 
 /// Task 2: permissionless crank that syncs the oracle with the current UTC hour.
@@ -58,6 +60,32 @@ impl<'info> UpdateOracle<'info> {
     /// - If it already matches -> `OracleAlreadyUpToDate` (no reward for useless cranks).
     /// - Otherwise write the new state and mint `CRANK_REWARD` to the cranker.
     pub fn update_oracle(&mut self) -> Result<()> {
-        todo!("Task 2: update_oracle")
+        let desired = OracleValidation::for_time(Clock::get()?.unix_timestamp);
+        require!(
+            self.oracle.validation != desired,
+            StakingError::OracleAlreadyUpToDate
+        );
+        self.oracle.validation = desired;
+
+        // Reward the cranker for actually changing the state.
+        let collection_key = self.collection.key();
+        let config_seeds: &[&[u8]] = &[
+            CONFIG_SEED,
+            collection_key.as_ref(),
+            &[self.config.config_bump],
+        ];
+        let config_signer: &[&[&[u8]]] = &[config_seeds];
+        let cpi_ctx = CpiContext::new_with_signer(
+            self.token_program.to_account_info(),
+            MintToChecked {
+                mint: self.rewards_mint.to_account_info(),
+                to: self.cranker_rewards_ata.to_account_info(),
+                authority: self.config.to_account_info(),
+            },
+            config_signer,
+        );
+        mint_to_checked(cpi_ctx, CRANK_REWARD, self.rewards_mint.decimals)?;
+
+        Ok(())
     }
 }

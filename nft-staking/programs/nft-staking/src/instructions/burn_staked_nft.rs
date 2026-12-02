@@ -1,5 +1,6 @@
 use crate::constants::{BURN_BONUS, LAST_CLAIMED_AT_KEY, SECONDS_PER_DAY};
 use crate::errors::StakingError;
+use crate::instructions::collection_stats;
 use crate::seeds::*;
 use crate::state::Config;
 use anchor_lang::prelude::*;
@@ -159,7 +160,15 @@ impl<'info> BurnStakedNft<'info> {
             .system_program(Some(&self.system_program.to_account_info()))
             .invoke_signed(&[ua_seeds])?;
 
-        // TODO(Task 1.3): collection_stats::adjust_total_staked(.., -1)
+        collection_stats::adjust_total_staked(
+            &self.mpl_core_program.to_account_info(),
+            &self.collection.to_account_info(),
+            &self.update_authority.to_account_info(),
+            &self.user.to_account_info(),
+            &self.system_program.to_account_info(),
+            ua_seeds,
+            -1,
+        )?;
 
         // 4. Mint rewards + bonus.
         let config_seeds: &[&[u8]] = &[

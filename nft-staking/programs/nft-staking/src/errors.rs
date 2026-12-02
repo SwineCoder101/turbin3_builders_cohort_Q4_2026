@@ -19,6 +19,8 @@ pub enum StakingError {
     // ---------- Task 1 ----------
     #[msg("No rewards to claim yet")]
     NothingToClaim,
+    #[msg("Collection total_staked attribute is not a valid number")]
+    InvalidTotalStaked,
     // ---------- Task 2 ----------
     #[msg("Oracle state already matches the current time window")]
     OracleAlreadyUpToDate,

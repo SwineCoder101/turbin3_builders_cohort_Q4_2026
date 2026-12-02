@@ -232,21 +232,24 @@ export function createStakingFixture() {
         })
         .rpc(),
 
-    updateOracle: async () => {
+    /** `signer` defaults to the provider wallet; pass another keypair to crank as someone else. */
+    updateOracle: async (signer?: Keypair) => {
       await freshBlockhash();
+      const cranker = signer?.publicKey ?? user;
       return program.methods
         .updateOracle()
         .accountsPartial({
-          cranker: user,
+          cranker,
           collection: collection.publicKey,
           oracle,
           config,
           rewardsMint,
-          crankerRewardsAta: userRewardsAta,
+          crankerRewardsAta: rewardsAta(cranker),
           systemProgram: SystemProgram.programId,
           tokenProgram: TOKEN_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         })
+        .signers(signer ? [signer] : [])
         .rpc();
     },
 

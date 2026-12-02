@@ -1,11 +1,15 @@
 import { expect } from "chai";
 import { Keypair } from "@solana/web3.js";
-import { createStakingFixture, timeTravelDays } from "./utils";
+import {
+  createStakingFixture,
+  expectAnchorError,
+  timeTravelDays,
+} from "./utils";
 
 const POINTS_PER_STAKE = 10_000_000;
 const FREEZE_PERIOD_DAYS = 7;
 
-describe.skip("Task 1.3: collection total_staked attribute", () => {
+describe("Task 1.3: collection total_staked attribute", () => {
   const { connection, constants, ix, setup, read } = createStakingFixture();
   const totalStaked = () =>
     read.collectionAttribute(constants.TOTAL_STAKED_KEY);
@@ -44,6 +48,11 @@ describe.skip("Task 1.3: collection total_staked attribute", () => {
 
   it("increments again on re-stake", async () => {
     await ix.stake(first);
+    expect(await totalStaked()).to.eq("1");
+  });
+
+  it("does not change when a stake is rejected", async () => {
+    await expectAnchorError(ix.stake(first), "AlreadyStaked");
     expect(await totalStaked()).to.eq("1");
   });
 });
