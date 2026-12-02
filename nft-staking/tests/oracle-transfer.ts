@@ -1,8 +1,8 @@
 import { expect } from "chai";
-import { Keypair } from "@solana/web3.js";
+import { Keypair, LAMPORTS_PER_SOL } from "@solana/web3.js";
+import { CheckResult } from "@metaplex-foundation/mpl-core";
 import {
   createStakingFixture,
-  expectAnchorError,
   expectTxFailure,
   timeTravelToUtcHour,
 } from "./utils";
@@ -10,7 +10,9 @@ import {
 const POINTS_PER_STAKE = 10_000_000;
 const FREEZE_PERIOD_DAYS = 7;
 
-describe.skip("Task 2: Oracle plugin (time-based transfers)", () => {
+// init_oracle / update_oracle on their own are covered in oracle-crank.ts;
+// here they are only used as setup steps.
+describe("Task 2: Oracle plugin (time-based transfers)", () => {
   const { connection, constants, accounts, user, ix, setup, read } =
     createStakingFixture();
   const { TRANSFER_WINDOW_START_HOUR: OPEN, TRANSFER_WINDOW_END_HOUR: CLOSE } =
@@ -25,13 +27,14 @@ describe.skip("Task 2: Oracle plugin (time-based transfers)", () => {
     await timeTravelToUtcHour(connection, OPEN);
   });
 
-  describe("setup", () => {
-    it("init_oracle sets Transfer from the current window", async () => {
-      await ix.initOracle();
-      expect(await read.oracleTransferState()).to.eq("approved");
+  describe("add_oracle_plugin", () => {
+    it("fails before the oracle is initialised", async () => {
+      await expectTxFailure(ix.addOraclePlugin());
+      expect(await read.collectionOracles()).to.have.length(0);
     });
 
-    it("add_oracle_plugin attaches the oracle to the collection", async () => {
+    it("attaches the oracle to the collection, checking transfers only", async () => {
+      await ix.initOracle();
       await ix.addOraclePlugin();
 
       const oracles = await read.collectionOracles();
@@ -39,6 +42,15 @@ describe.skip("Task 2: Oracle plugin (time-based transfers)", () => {
       expect(oracles[0].baseAddress.toString()).to.eq(
         accounts.oracle.toBase58()
       );
+      expect(oracles[0].lifecycleChecks).to.deep.eq({
+        transfer: [CheckResult.CAN_REJECT],
+      });
+      expect(oracles[0].resultsOffset).to.deep.eq({ type: "Anchor" });
+    });
+
+    it("cannot attach the same oracle twice", async () => {
+      await expectTxFailure(ix.addOraclePlugin());
+      expect(await read.collectionOracles()).to.have.length(1);
     });
   });
 
@@ -48,8 +60,26 @@ describe.skip("Task 2: Oracle plugin (time-based transfers)", () => {
       expect((await read.owner(nft)).toBase58()).to.eq(recipient.toBase58());
     });
 
-    it("update_oracle rejects cranks that don't change the state", async () => {
-      await expectAnchorError(ix.updateOracle(), "OracleAlreadyUpToDate");
+    it("rejects a transfer by someone who doesn't own the NFT", async () => {
+      const victim = await setup.newNft();
+      const stranger = Keypair.generate();
+      const sig = await connection.requestAirdrop(
+        stranger.publicKey,
+        LAMPORTS_PER_SOL
+      );
+      await connection.confirmTransaction(sig, "confirmed");
+
+      await expectTxFailure(
+        ix.transferNft(stranger.publicKey, victim, stranger)
+      );
+      expect((await read.owner(victim)).toBase58()).to.eq(user.toBase58());
+    });
+
+    it("still blocks transfers of a staked (frozen) NFT", async () => {
+      const staked = await setup.stakedNft();
+
+      await expectTxFailure(ix.transferNft(recipient, staked));
+      expect((await read.owner(staked)).toBase58()).to.eq(user.toBase58());
     });
   });
 
@@ -59,15 +89,8 @@ describe.skip("Task 2: Oracle plugin (time-based transfers)", () => {
     before(async () => {
       blocked = await setup.newNft();
       await timeTravelToUtcHour(connection, CLOSE);
-    });
-
-    it("update_oracle flips Transfer to Rejected and rewards the cranker", async () => {
-      const before = await read.rewardsBalance();
       await ix.updateOracle();
-      const after = await read.rewardsBalance();
-
       expect(await read.oracleTransferState()).to.eq("rejected");
-      expect(after - before).to.eq(constants.CRANK_REWARD);
     });
 
     it("blocks transfers", async () => {
@@ -75,10 +98,9 @@ describe.skip("Task 2: Oracle plugin (time-based transfers)", () => {
       expect((await read.owner(blocked)).toBase58()).to.eq(user.toBase58());
     });
 
-    it("re-opens the next morning", async () => {
+    it("re-opens the next morning after a crank", async () => {
       await timeTravelToUtcHour(connection, OPEN);
       await ix.updateOracle();
-      expect(await read.oracleTransferState()).to.eq("approved");
 
       await ix.transferNft(recipient, blocked);
       expect((await read.owner(blocked)).toBase58()).to.eq(

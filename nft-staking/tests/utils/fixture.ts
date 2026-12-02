@@ -253,12 +253,17 @@ export function createStakingFixture() {
         .rpc();
     },
 
-    transferNft: async (newOwner: PublicKey, asset: Keypair = nft) => {
+    /** `signer` defaults to the provider wallet; pass another keypair to act as someone else. */
+    transferNft: async (
+      newOwner: PublicKey,
+      asset: Keypair = nft,
+      signer?: Keypair
+    ) => {
       await freshBlockhash();
       return program.methods
         .transferNft()
         .accountsPartial({
-          user,
+          user: signer?.publicKey ?? user,
           newOwner,
           nft: asset.publicKey,
           collection: collection.publicKey,
@@ -266,6 +271,7 @@ export function createStakingFixture() {
           mplCoreProgram: MPL_CORE,
           systemProgram: SystemProgram.programId,
         })
+        .signers(signer ? [signer] : [])
         .rpc();
     },
   };

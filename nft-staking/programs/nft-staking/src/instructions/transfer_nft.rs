@@ -1,6 +1,6 @@
 use crate::seeds::*;
 use anchor_lang::prelude::*;
-use mpl_core::ID as MPL_CORE_ID;
+use mpl_core::{instructions::TransferV1CpiBuilder, ID as MPL_CORE_ID};
 
 /// Task 2: transfer an NFT; Core consults the Oracle plugin on the collection.
 #[derive(Accounts)]
@@ -39,6 +39,18 @@ impl<'info> TransferNft<'info> {
     /// - Pass the oracle account to Core (e.g. as a remaining account on the CPI)
     ///   so the external plugin can validate; Core rejects outside the window.
     pub fn transfer_nft(&mut self) -> Result<()> {
-        todo!("Task 2: transfer_nft")
+        // Core checks the owner signature, the freeze state and the oracle itself;
+        // the oracle account rides along as a remaining account so Core can read it.
+        TransferV1CpiBuilder::new(&self.mpl_core_program.to_account_info())
+            .asset(&self.nft.to_account_info())
+            .collection(Some(&self.collection.to_account_info()))
+            .payer(&self.user.to_account_info())
+            .authority(Some(&self.user.to_account_info()))
+            .new_owner(&self.new_owner.to_account_info())
+            .system_program(Some(&self.system_program.to_account_info()))
+            .add_remaining_account(&self.oracle.to_account_info(), false, false)
+            .invoke()?;
+
+        Ok(())
     }
 }
